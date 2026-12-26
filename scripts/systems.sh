@@ -9,41 +9,75 @@
 #
 #   RUNNER_MAP='{ "x86_64-linux": "ubuntu-latest" }' ./scripts/systems.sh
 #
-# This asks the flake's schemas only for systems. Evaluation is lazy, so it doesn't evaluate the
-# outputs' derivations, which can be slow.
+# This doesn't evaluate the outputs' derivations, which can be slow.
 #
 # Requires Nix and jq.
 
 set -euo pipefail
 
-flake_url="$(nix flake metadata --json --no-write-lock-file "${1:-.}" | jq -r .url)"
+flake="${1:-.}"
 
-# --impure is for getEnv, and for flakes with uncommitted changes.
-# shellcheck disable=SC2016 # ${name} is Nix, not shell.
-systems="$(
-  FLAKE_URL="$flake_url" nix eval --json --impure --expr '
-    let
-      inherit (builtins.getFlake (builtins.getEnv "FLAKE_URL")) outputs;
-
-      schemas =
-        outputs.schemas
-          or (builtins.getFlake "https://flakehub.com/f/DeterminateSystems/flake-schemas/*").schemas;
-
-      # Leave out legacyPackages, which can be very large and fail to evaluate.
-      names = builtins.filter (name: name != "legacyPackages" && schemas ? ${name}) (
-        builtins.attrNames outputs
-      );
-
-      systemsOf =
-        item:
-        if item ? children then
-          builtins.concatMap systemsOf (builtins.attrValues item.children)
-        else
-          item.forSystems or [ ];
-    in
-    builtins.concatMap (name: systemsOf (schemas.${name}.inventory outputs.${name})) names
-  ' | jq -c unique
+# `nix flake show` doesn't evaluate outputs for systems other than the current one, and only marks
+# them as filtered. No output is for the system none-none, so this evaluates none of them.
+#
+# This gives the path of each filtered output, such as ["packages","x86_64-linux"]. legacyPackages is
+# left out since `nix flake check` doesn't build it.
+outputs="$(
+  nix flake show --json --no-write-lock-file --system none-none "$flake" | jq -c '
+    def filtered($path):
+      if .filtered? then $path
+      else (.children? // {}) | to_entries[] | .key as $key | .value | filtered($path + [$key])
+      end;
+    [
+      .inventory | to_entries[] | select(.key != "legacyPackages")
+      | .key as $key | .value.output | filtered([$key])
+    ]
+  '
 )"
+
+# Most outputs have their system in their path.
+is_system='^(aarch64|armv[5-7][a-z]*|i686|powerpc64(le)?|riscv(32|64)|x86_64)-[a-z]+$'
+systems="$(jq -c --arg re "$is_system" '[.[] | map(select(test($re)))[0] // empty]' <<< "$outputs")"
+
+# Others don't, such as nixosConfigurations.my-machine, so get their systems from their values.
+unresolved="$(
+  jq -c --arg re "$is_system" \
+    'map(select(any(.[]; test($re)) | not)) | group_by(.[0])[] | { output: .[0][0], paths: map(.[1:]) }' \
+    <<< "$outputs"
+)"
+while IFS= read -r group; do
+  [ -n "$group" ] || continue
+  output="$(jq -r .output <<< "$group")"
+  # As a Nix string.
+  paths="$(jq -r '.paths | tojson | tojson | gsub("\\$\\{"; "\\${")' <<< "$group")"
+  more="$(
+    nix eval --json --no-write-lock-file "$flake#.$output" --apply "
+      output:
+      let
+        systemOf =
+          value:
+          # Home Manager
+          if value ? activationPackage then
+            value.activationPackage.system
+          # nix-darwin
+          else if value ? system.system then
+            value.system.system
+          # Derivations
+          else if value ? system then
+            value.system
+          # NixOS
+          else
+            value.pkgs.stdenv.hostPlatform.system;
+      in
+      map (path: systemOf (builtins.foldl' (value: name: value.\${name}) output path)) (
+        builtins.fromJSON $paths
+      )
+    "
+  )"
+  systems="$(jq -c --argjson more "$more" '. + $more' <<< "$systems")"
+done <<< "$unresolved"
+
+systems="$(jq -c unique <<< "$systems")"
 
 if [ -z "${RUNNER_MAP:-}" ]; then
   echo "$systems"
