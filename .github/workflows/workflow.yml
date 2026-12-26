@@ -161,6 +161,28 @@ jobs:
           NIX_SYSTEM: ${{ matrix.systems.nix-system }}
         working-directory: ${{ inputs.directory }}
         run: nix flake check --build-all --print-build-logs --system "$NIX_SYSTEM"
+      # The schemas built into Nix call this output ociImages, so the check above skips flakes that
+      # still use the old name. As in systems.sh, this only applies to the default schemas.
+      - name: Build dockerImages for ${{ matrix.systems.nix-system }}
+        env:
+          NIX_SYSTEM: ${{ matrix.systems.nix-system }}
+        working-directory: ${{ inputs.directory }}
+        run: |
+          images="$(
+            nix eval --json .#. --apply "
+              flake:
+              let
+                outputs = flake.outputs or flake;
+              in
+              if outputs ? schemas then
+                [ ]
+              else
+                builtins.attrNames (outputs.dockerImages.\"$NIX_SYSTEM\" or { })
+            "
+          )"
+          jq -r '.[]' <<< "$images" | while IFS= read -r image; do
+            nix build --no-link --print-build-logs ".#dockerImages.$NIX_SYSTEM.\"$image\""
+          done
 
   success:
     runs-on: ubuntu-latest

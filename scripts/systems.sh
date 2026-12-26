@@ -25,9 +25,11 @@ systems="$(
     let
       inherit (builtins.getFlake (builtins.getEnv "FLAKE_URL")) outputs;
 
-      schemas =
-        outputs.schemas
-          or (builtins.getFlake "https://flakehub.com/f/DeterminateSystems/flake-schemas/*").schemas;
+      defaultSchemas =
+        (builtins.getFlake "https://flakehub.com/f/DeterminateSystems/flake-schemas/*").schemas;
+
+      # dockerImages is the old name of ociImages.
+      schemas = outputs.schemas or (defaultSchemas // { dockerImages = defaultSchemas.ociImages; });
 
       # Leave out legacyPackages, which can be very large and fail to evaluate.
       names = builtins.filter (name: name != "legacyPackages" && schemas ? ${name}) (
