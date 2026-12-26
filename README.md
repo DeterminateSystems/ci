@@ -51,16 +51,16 @@ You'll see something like this when your workflow has run successfully:
 
 ## Configuration options
 
-| Parameter          | Description                                                                                                                                           | Default                                                                                                   |
-| :----------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| `visibility`       | `public`, `unlisted`, or `private` ([private flakes][private-flakes] are available only on a [FlakeHub paid plan][signup])                            |                                                                                                           |
-| `default-branch`   | The [default Git branch][default-branch] for the repository                                                                                           | `${{ github.event.repository.default_branch }}`                                                           |
-| `enable-ssh-agent` | Whether to enable [`webfactory/ssh-agent`][ssh-agent] in the workflow. If you set this to `true` you need to supply a secret named `ssh-private-key`. | `false`                                                                                                   |
-| `directory`        | The root directory of your flake.                                                                                                                     | `.`                                                                                                       |
-| `fail-fast`        | Whether to cancel all in-progress jobs if any matrix job fails                                                                                        | `true`                                                                                                    |
-| `runner-map`       | A custom mapping of [Nix system types][nix-system] to desired Actions runners                                                                         | `{ "aarch64-darwin": "macos-latest", "x86_64-linux": "ubuntu-latest", "aarch64-linux": "ubuntu-latest" }` |
-| `extra-nix-conf`   | Extra Nix configuration to pass to Determinate Nix                                                                                                    |                                                                                                           |
-| `allow-fork`       | The `owner/repo` name of a fork that is allowed to publish to FlakeHub. Forks skip publishing unless `github.repository` matches this value exactly.  |                                                                                                           |
+| Parameter          | Description                                                                                                                                           | Default                                                                                                      |
+| :----------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------- |
+| `visibility`       | `public`, `unlisted`, or `private` ([private flakes][private-flakes] are available only on a [FlakeHub paid plan][signup])                            |                                                                                                              |
+| `default-branch`   | The [default Git branch][default-branch] for the repository                                                                                           | `${{ github.event.repository.default_branch }}`                                                              |
+| `enable-ssh-agent` | Whether to enable [`webfactory/ssh-agent`][ssh-agent] in the workflow. If you set this to `true` you need to supply a secret named `ssh-private-key`. | `false`                                                                                                      |
+| `directory`        | The root directory of your flake.                                                                                                                     | `.`                                                                                                          |
+| `fail-fast`        | Whether to cancel all in-progress jobs if any matrix job fails                                                                                        | `true`                                                                                                       |
+| `runner-map`       | A custom mapping of [Nix system types][nix-system] to desired Actions runners                                                                         | `{ "aarch64-darwin": "macos-latest", "x86_64-linux": "ubuntu-latest", "aarch64-linux": "ubuntu-24.04-arm" }` |
+| `extra-nix-conf`   | Extra Nix configuration to pass to Determinate Nix                                                                                                    |                                                                                                              |
+| `allow-fork`       | The `owner/repo` name of a fork that is allowed to publish to FlakeHub. Forks skip publishing unless `github.repository` matches this value exactly.  |                                                                                                              |
 
 ## Example configurations
 
@@ -120,15 +120,10 @@ ERROR magic_nix_cache: FlakeHub cache initialization failed: FlakeHub cache erro
 
 By default, the CI maps the Nix systems to their equivalent GitHub-hosted runners:
 
-|                                                   | macOS (Apple Silicon)                | ARM Linux                   | x86 Linux                   |
-| ------------------------------------------------- | ------------------------------------ | --------------------------- | --------------------------- |
-| Flake `system` (Nix build platform)               | `aarch64-darwin`                     | `aarch64-linux`             | `x86_64-linux`              |
-| [GitHub Actions Runner][runners] (workflow label) | `macos-latest` (using Apple Silicon) | `ubuntu-latest` (using x86) | `ubuntu-latest` (using x86) |
-
-> [!NOTE]
-> There is also a [standard ARM Linux runner][runners-linux-arm] `ubuntu-24.04-arm`, currently in public preview and only supported on public repositories.
-> To use it, supply your own runner map as shown below.
-> To use ARM Linux runners on private repositories, you need non-standard runners, as shown below.
+|                                                   | macOS (Apple Silicon)                | ARM Linux                      | x86 Linux                   |
+| ------------------------------------------------- | ------------------------------------ | ------------------------------ | --------------------------- |
+| Flake `system` (Nix build platform)               | `aarch64-darwin`                     | `aarch64-linux`                | `x86_64-linux`              |
+| [GitHub Actions Runner][runners] (workflow label) | `macos-latest` (using Apple Silicon) | `ubuntu-24.04-arm` (using ARM) | `ubuntu-latest` (using x86) |
 
 ##### Non-standard runners
 
@@ -232,7 +227,6 @@ This workflow uses a collection of GitHub Actions by Determinate Systems, all of
 [runners]: https://docs.github.com/en/actions/using-github-hosted-runners
 [runners-large]: https://docs.github.com/en/actions/using-github-hosted-runners/using-larger-runners/about-larger-runners
 [runners-large-macos]: https://docs.github.com/en/actions/using-github-hosted-runners/using-larger-runners/about-larger-runners#about-macos-larger-runners
-[runners-linux-arm]: https://github.blog/changelog/2025-01-16-linux-arm64-hosted-runners-now-available-for-free-in-public-repositories-public-preview/
 [signup]: https://flakehub.com/signup
 [ssh-agent]: https://github.com/webfactory/ssh-agent
 [tos]: https://determinate.systems/policies/terms-of-service
