@@ -16,30 +16,33 @@
 
 set -euo pipefail
 
-inspect="https://flakehub.com/f/DeterminateSystems/inspect/*#contents.excludingOutputPaths.inventory"
-
 flake_url="$(nix flake metadata --json --no-write-lock-file "${1:-.}" | jq -r .url)"
 
+# --impure is for getEnv, and for flakes with uncommitted changes.
+# shellcheck disable=SC2016 # ${name} is Nix, not shell.
 systems="$(
-  nix eval \
-    --json \
-    --no-write-lock-file \
-    --override-input flake "$flake_url" \
-    "$inspect" \
-    --apply '
-      inventory:
-      let
-        systemsOf =
-          item:
-          if item ? children then
-            builtins.concatMap systemsOf (builtins.attrValues item.children)
-          else if (item.forSystems or null) == null then
-            [ ]
-          else
-            item.forSystems;
-      in
-      builtins.concatMap systemsOf (builtins.attrValues inventory)
-    ' | jq -c unique
+  FLAKE_URL="$flake_url" nix eval --json --impure --expr '
+    let
+      inherit (builtins.getFlake (builtins.getEnv "FLAKE_URL")) outputs;
+
+      schemas =
+        outputs.schemas
+          or (builtins.getFlake "https://flakehub.com/f/DeterminateSystems/flake-schemas/*").schemas;
+
+      # Leave out legacyPackages, which can be very large and fail to evaluate.
+      names = builtins.filter (name: name != "legacyPackages" && schemas ? ${name}) (
+        builtins.attrNames outputs
+      );
+
+      systemsOf =
+        item:
+        if item ? children then
+          builtins.concatMap systemsOf (builtins.attrValues item.children)
+        else
+          item.forSystems or [ ];
+    in
+    builtins.concatMap (name: systemsOf (schemas.${name}.inventory outputs.${name})) names
+  ' | jq -c unique
 )"
 
 if [ -z "${RUNNER_MAP:-}" ]; then
