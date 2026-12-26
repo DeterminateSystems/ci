@@ -32,7 +32,7 @@ on:
         type: boolean
       flake-iter-flakeref:
         description: |
-          Flake reference to use for the flake-iter process. Useful for pinning to specific versions should standards require it. Defaults to the latest release available on FlakeHub.
+          Flake reference to use for the flake-iter process, which builds the flake's outputs. Useful for pinning to specific versions should standards require it. Defaults to the latest release available on FlakeHub.
         type: string
         required: false
         default: https://flakehub.com/f/DeterminateSystems/flake-iter/*
@@ -120,14 +120,23 @@ jobs:
         if: ${{ inputs.enable-ssh-agent }}
         with:
           ssh-private-key: ${{ secrets.ssh-private-key }}
+      # In a reusable workflow, the checkout above is of the calling repository, so check out this
+      # workflow's own repository too, for its scripts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .determinate-ci
+          sparse-checkout: scripts
+          persist-credentials: false
       - name: Inventory the flake for targeted systems
         id: inventory
         env:
-          FLAKE_ITER_RUNNER_MAP: ${{ toJson(fromJson(inputs.runner-map)) }}
-          FLAKE_ITER_FLAKEREF: ${{ inputs.flake-iter-flakeref }}
+          RUNNER_MAP: ${{ inputs.runner-map }}
         working-directory: ${{ inputs.directory }}
         run: |
-          nix run "$FLAKE_ITER_FLAKEREF" -- systems
+          systems="$("$GITHUB_WORKSPACE/.determinate-ci/scripts/systems.sh")"
+          echo "systems=$systems" | tee -a "$GITHUB_OUTPUT"
   build:
     runs-on: ${{ matrix.systems.runner }}
     needs: inventory

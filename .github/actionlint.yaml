@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/workflow.yml:
+    ignore:
+      # actionlint doesn't know these properties of the job context yet.
+      - 'property "workflow_(repository|sha)" is not defined'
